@@ -25,7 +25,7 @@ export function AboutContent() {
         </div>
         <div className="about-story-copy">
           <p className="eyebrow">A space to be heard</p>
-          <h2>Safe to speak. Heard without judgment.</h2>
+          <h2>Safe to speak. Heard without judgment. ...................</h2>
           <p>
             Creating spaces where people feel safe to speak, heard without
             judgment, and supported when they need it.
