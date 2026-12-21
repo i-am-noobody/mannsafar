@@ -1,0 +1,272 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum BlogPostStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum TestimonialConsentStatus {
+  PENDING
+  GRANTED
+  REVOKED
+}
+
+enum ContactMessageStatus {
+  NEW
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+enum AvailabilityExceptionType {
+  BLOCKED
+  AVAILABLE
+}
+
+model AdminUser {
+  id           String         @id @default(uuid()) @db.Uuid
+  email        String         @unique
+  passwordHash String
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  sessions     AdminSession[]
+}
+
+model AdminSession {
+  id          String    @id @default(uuid()) @db.Uuid
+  tokenHash   String    @unique
+  adminUserId String    @db.Uuid
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  adminUser   AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId])
+  @@index([expiresAt])
+}
+
+model AdminLoginAttempt {
+  key             String    @id
+  attempts        Int       @default(0)
+  windowStartedAt DateTime  @default(now())
+  blockedUntil    DateTime?
+  updatedAt       DateTime  @updatedAt
+
+  @@index([blockedUntil])
+}
+
+model TherapistProfile {
+  id                  String                   @id @default("primary")
+  displayName         String                   @default("")
+  professionalTitle   String                   @default("")
+  shortBio            String                   @default("")
+  biography           String                   @default("")
+  therapeuticApproach String                   @default("")
+  imageUrl            String                   @default("/images/portraits/mannsafar-therapist.webp")
+  imageAlt            String                   @default("Portrait of the Mannsafar therapist.")
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+  qualifications      TherapistQualification[]
+}
+
+model TherapistQualification {
+  id          String           @id @default(uuid()) @db.Uuid
+  profileId   String
+  title       String
+  institution String           @default("")
+  year        Int?
+  sortOrder   Int              @default(0)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  profile     TherapistProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, sortOrder])
+}
+
+model Service {
+  id                  String                  @id @default(uuid()) @db.Uuid
+  slug                String                  @unique
+  title               String
+  shortDescription    String
+  description         String
+  content             String                  @default("")
+  durationMinutes     Int                     @default(50)
+  feeCents            Int                     @default(0)
+  currency            String                  @default("USD")
+  isActive            Boolean                 @default(false)
+  sortOrder           Int                     @default(0)
+  createdAt           DateTime                @default(now())
+  updatedAt           DateTime                @updatedAt
+  testimonials        Testimonial[]
+  availabilityRules   AvailabilityRule[]
+  availabilityEntries AvailabilityException[]
+
+  @@index([isActive, sortOrder])
+}
+
+model BlogCategory {
+  id        String     @id @default(uuid()) @db.Uuid
+  slug      String     @unique
+  name      String     @unique
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  posts     BlogPost[]
+}
+
+model BlogPost {
+  id           String         @id @default(uuid()) @db.Uuid
+  slug         String         @unique
+  title        String
+  excerpt      String
+  introduction String         @default("")
+  content      String         @default("")
+  status       BlogPostStatus @default(DRAFT)
+  publishedAt  DateTime?
+  categoryId   String?        @db.Uuid
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  category     BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+  @@index([categoryId])
+}
+
+model Testimonial {
+  id               String                   @id @default(uuid()) @db.Uuid
+  quote            String
+  attribution      String                   @default("Shared anonymously")
+  consentStatus    TestimonialConsentStatus @default(PENDING)
+  consentGrantedAt DateTime?
+  isPublished      Boolean                  @default(false)
+  sortOrder        Int                      @default(0)
+  serviceId        String?                  @db.Uuid
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
+  service          Service?                 @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+
+  @@index([isPublished, consentStatus, sortOrder])
+}
+
+model ContactMessage {
+  id             String               @id @default(uuid()) @db.Uuid
+  name           String
+  email          String
+  phone          String               @default("")
+  message        String
+  privacyConsent Boolean              @default(false)
+  status         ContactMessageStatus @default(NEW)
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+
+  @@index([status, createdAt])
+  @@index([email])
+}
+
+model ContactSubmissionLimit {
+  key             String   @id
+  submissions     Int      @default(0)
+  windowStartedAt DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([windowStartedAt])
+}
+
+model SiteSettings {
+  id                      String   @id @default("primary")
+  siteName                String   @default("Mannsafar")
+  siteDescription         String   @default("")
+  contactEmail            String   @default("")
+  contactPhone            String   @default("")
+  contactAddress          String   @default("")
+  currency                String   @default("USD")
+  timezone                String   @default("UTC")
+  depositPercent          Int      @default(20)
+  bookingEnabled          Boolean  @default(false)
+  homeHeroEyebrow         String   @default("")
+  homeHeroTitle           String   @default("")
+  homeHeroDescription     String   @default("")
+  homeHeroNote            String   @default("")
+  homeAboutHeading        String   @default("")
+  homeAboutBody           String   @default("")
+  homeServicesHeading     String   @default("")
+  homeServicesBody        String   @default("")
+  homeApproachHeading     String   @default("")
+  homeApproachBody        String   @default("")
+  homeTestimonialsHeading String   @default("")
+  homeTestimonialsBody    String   @default("")
+  homeArticlesHeading     String   @default("")
+  homeArticlesBody        String   @default("")
+  homeFaqHeading          String   @default("")
+  homeFaqBody             String   @default("")
+  onlineHeading           String   @default("")
+  onlineBody              String   @default("")
+  bookingHeading          String   @default("")
+  bookingBody             String   @default("")
+  privacyPolicy           String   @default("")
+  termsAndConditions      String   @default("")
+  updatedAt               DateTime @updatedAt
+}
+
+model PublicPageContent {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique
+  eyebrow     String   @default("")
+  title       String
+  description String   @default("")
+  body        String   @default("")
+  isPublished Boolean  @default(true)
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+
+  @@index([isPublished, slug])
+}
+
+model FaqItem {
+  id        String   @id @default(uuid()) @db.Uuid
+  question  String   @unique
+  answer    String
+  isActive  Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([isActive, sortOrder])
+}
+
+model AvailabilityRule {
+  id                  String   @id @default(uuid()) @db.Uuid
+  weekday             Int
+  startTime           String
+  endTime             String
+  slotDurationMinutes Int      @default(50)
+  timezone            String   @default("UTC")
+  isActive            Boolean  @default(true)
+  serviceId           String?  @db.Uuid
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  service             Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([weekday, isActive])
+  @@index([serviceId])
+}
+
+model AvailabilityException {
+  id        String                    @id @default(uuid()) @db.Uuid
+  date      DateTime                  @db.Date
+  type      AvailabilityExceptionType @default(BLOCKED)
+  startTime String?
+  endTime   String?
+  reason    String                    @default("")
+  serviceId String?                   @db.Uuid
+  createdAt DateTime                  @default(now())
+  updatedAt DateTime                  @updatedAt
+  service   Service?                  @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([date, type])
+  @@index([serviceId])
+}

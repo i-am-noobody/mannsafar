@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { AdminResourceManager } from "@/components/admin/AdminResourceManager";
+import {
+  serviceColumns,
+  serviceFields,
+} from "@/components/admin/resource-config";
+
+export const metadata: Metadata = {
+  title: "Therapy services",
+  robots: { index: false, follow: false },
+};
+
+export default function AdminServicesPage() {
+  return (
+    <AdminResourceManager
+      columns={serviceColumns}
+      createLabel="Add service"
+      description="Edit service details and illustrative fees. Only active services appear publicly."
+      endpoint="/api/admin/services"
+      fields={serviceFields}
+      title="Therapy services"
+    />
+  );
+}
