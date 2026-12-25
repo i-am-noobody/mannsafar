@@ -1,40 +1,54 @@
 import Image from "next/image";
 import { ActionLink } from "@/components/ui/ActionLink";
+import type { PublicProfile, PublicSettings } from "@/types/content";
 
-export function HomeIntroduction() {
+export function HomeIntroduction({
+  profile,
+  settings,
+}: {
+  profile: PublicProfile | null;
+  settings: PublicSettings;
+}) {
   return (
     <section className="hero-section">
       <div className="hero-content">
         <p className="eyebrow">
-          Mannsafar · Transforming adversities into opportunities.
+          {settings.homeHeroEyebrow ||
+            "Mannsafar · Transforming adversities into opportunities."}
         </p>
-        <h1>There is space to be heard.</h1>
+        <h1>{settings.homeHeroTitle || "There is space to be heard."}</h1>
         <p className="hero-description">
-          Creating spaces where people feel safe to speak, heard without
-          judgment, and supported when they need it.
+          {settings.homeHeroDescription ||
+            "Creating spaces where people feel safe to speak, heard without judgment, and supported when they need it."}
         </p>
         <div className="hero-actions">
           <ActionLink href="/contact">Start the conversation</ActionLink>
-          <ActionLink href="/booking" variant="text">
-            Explore booking steps <span aria-hidden="true">↗</span>
+          <ActionLink
+            href={settings.bookingEnabled ? "/booking" : "/contact"}
+            variant="text"
+          >
+            {settings.bookingEnabled ? "Explore booking steps" : "Contact the practice"}{" "}
+            <span aria-hidden="true">↗</span>
           </ActionLink>
         </div>
       </div>
       <figure className="hero-portrait">
         <div className="portrait-frame">
           <Image
-            alt="Portrait of the Mannsafar therapist."
+            alt={profile?.imageAlt || "Portrait of the Mannsafar therapist."}
             className="portrait-image"
             fill
             fetchPriority="high"
             loading="eager"
             sizes="(max-width: 700px) 88vw, 42vw"
-            src="/images/portraits/mannsafar-therapist.webp"
+            src={profile?.imageUrl || "/images/portraits/mannsafar-therapist.webp"}
           />
         </div>
         <figcaption className="portrait-caption">
-          <span>Mannsafar therapist</span>
-          <span>Here to listen</span>
+          <span>{profile?.displayName || "Mannsafar therapist"}</span>
+          <span>
+            {settings.homeHeroNote || profile?.professionalTitle || "Here to listen"}
+          </span>
         </figcaption>
       </figure>
       <span aria-hidden="true" className="hero-side-note">

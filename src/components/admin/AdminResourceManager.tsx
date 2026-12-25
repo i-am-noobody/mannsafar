@@ -1,11 +1,29 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { BlogContentEditor } from "@/components/admin/blog/BlogContentEditor";
+import { MediaPicker } from "@/components/admin/media/MediaPicker";
+import { MediaUpload } from "@/components/admin/media/MediaUpload";
 import type {
   AdminFieldOption,
   AdminResourceColumn,
+  AdminResourceFilter,
   AdminResourceField,
 } from "@/components/admin/resource-types";
+import {
+  normalizeBlogContentDocument,
+  readBlogContentDocument,
+} from "@/lib/blog-content";
+import {
+  isMediaAssetSummary,
+  type MediaAssetSummary,
+} from "@/lib/media/contracts";
 
 type AdminRecord = Record<string, unknown>;
 
@@ -28,6 +46,8 @@ type AdminResourceManagerProps = {
   description: string;
   fields: AdminResourceField[];
   columns: AdminResourceColumn[];
+  filters?: AdminResourceFilter[];
+  deleteWarning?: string;
   createLabel: string;
   singleton?: boolean;
   deletable?: boolean;
@@ -75,6 +95,13 @@ function fieldValue(
   field: AdminResourceField,
   record: AdminRecord | null,
 ): string | boolean {
+  if (field.type === "richtext") {
+    const document = readBlogContentDocument(
+      record?.[field.name],
+      typeof record?.content === "string" ? record.content : "",
+    );
+    return JSON.stringify(document);
+  }
   const value = record?.[field.name];
   if (field.type === "checkbox") {
     return Boolean(value);
@@ -104,6 +131,8 @@ export function AdminResourceManager({
   description,
   fields,
   columns,
+  filters = [],
+  deleteWarning,
   createLabel,
   singleton = false,
   deletable = true,
@@ -111,9 +140,14 @@ export function AdminResourceManager({
   const [items, setItems] = useState<AdminRecord[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [filter, setFilter] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [deletingId, setDeletingId] = useState("");
   const [editing, setEditing] = useState<EditingRecord | null>(null);
   const [values, setValues] = useState<Record<string, string | boolean>>({});
   const [remoteOptions, setRemoteOptions] = useState<
@@ -132,10 +166,20 @@ export function AdminResourceManager({
 
   const fetchItems = useCallback(
     async (requestedPage: number): Promise<ResourceResponse> => {
-      const response = await fetch(
-        `${endpoint}?page=${requestedPage}&pageSize=${PAGE_SIZE}`,
-        { cache: "no-store" },
-      );
+      const params = new URLSearchParams({
+        page: String(requestedPage),
+        pageSize: String(PAGE_SIZE),
+      });
+      if (search) {
+        params.set("search", search);
+      }
+      if (filter) {
+        params.set("filter", filter);
+      }
+
+      const response = await fetch(`${endpoint}?${params.toString()}`, {
+        cache: "no-store",
+      });
       const body: unknown = await response.json();
       if (!response.ok) {
         throw new Error(getErrorMessage(body, "Content could not be loaded."));
@@ -145,7 +189,7 @@ export function AdminResourceManager({
       }
       return body as ResourceResponse;
     },
-    [endpoint],
+    [endpoint, filter, search],
   );
 
   const applyItems = useCallback((result: ResourceResponse) => {
@@ -153,6 +197,14 @@ export function AdminResourceManager({
     setItems((result.items ?? []).filter(isRecord));
     setTotal(typeof result.total === "number" ? result.total : 0);
   }, []);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setPage(1);
+      setSearch(searchInput.trim());
+    }, 250);
+    return () => window.clearTimeout(timeout);
+  }, [searchInput]);
 
   useEffect(() => {
     let active = true;
@@ -258,12 +310,14 @@ export function AdminResourceManager({
 
   function startCreate() {
     setError("");
+    setNotice("");
     setValues(emptyValues);
     setEditing({ record: null, isNew: true });
   }
 
   function startEdit(record: AdminRecord) {
     setError("");
+    setNotice("");
     setValues(
       Object.fromEntries(
         fields.map((field) => [
@@ -290,7 +344,15 @@ export function AdminResourceManager({
     for (const field of fields) {
       const value = values[field.name];
 
-      if (field.type === "checkbox") {
+      if (field.type === "richtext") {
+        try {
+          payload[field.name] = normalizeBlogContentDocument(
+            JSON.parse(String(value)),
+          );
+        } catch {
+          throw new Error("The article body is invalid. Review the content and try again.");
+        }
+      } else if (field.type === "checkbox") {
         payload[field.name] = Boolean(value);
       } else if (value === "" && field.nullable) {
         payload[field.name] = null;
@@ -311,42 +373,6 @@ export function AdminResourceManager({
     return payload;
   }
 
-  async function handleUpload(
-    field: AdminResourceField,
-    file: File | undefined,
-  ) {
-    if (!file) {
-      return;
-    }
-
-    setUploadingField(field.name);
-    setError("");
-    const uploadData = new FormData();
-    uploadData.set("file", file);
-
-    try {
-      const response = await fetch("/api/admin/uploads", {
-        method: "POST",
-        body: uploadData,
-      });
-      const body: unknown = await response.json();
-      if (!response.ok || !isRecord(body) || typeof body.url !== "string") {
-        throw new Error(
-          getErrorMessage(body, "The image could not be uploaded."),
-        );
-      }
-      setFieldValue(field.name, body.url);
-    } catch (uploadError) {
-      setError(
-        uploadError instanceof Error
-          ? uploadError.message
-          : "The image could not be uploaded.",
-      );
-    } finally {
-      setUploadingField("");
-    }
-  }
-
   async function handleSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!editing) {
@@ -355,6 +381,7 @@ export function AdminResourceManager({
 
     setIsSaving(true);
     setError("");
+    setNotice("");
     const isSingleton = singleton;
     const recordId = editing.record?.id;
     const url =
@@ -373,6 +400,7 @@ export function AdminResourceManager({
       if (!response.ok) {
         throw new Error(getErrorMessage(body, "The record could not be saved."));
       }
+      setNotice(`${title} saved successfully.`);
       closeEditor();
       setIsLoading(true);
       await loadItems(page);
@@ -388,14 +416,28 @@ export function AdminResourceManager({
   }
 
   async function handleDelete(record: AdminRecord) {
-    if (typeof record.id !== "string") {
+    if (typeof record.id !== "string" || deletingId) {
       return;
     }
-    if (!window.confirm("Delete this record? This cannot be undone.")) {
+    const labelField = fields.find((field) =>
+      ["title", "name", "question", "slug", "displayName", "quote"].includes(
+        field.name,
+      ),
+    );
+    const labelValue = labelField ? record[labelField.name] : undefined;
+    const label =
+      typeof labelValue === "string" && labelValue.trim()
+        ? labelValue.trim()
+        : "this record";
+    const impact =
+      deleteWarning ?? "This action cannot be undone.";
+    if (!window.confirm(`Delete ${JSON.stringify(label)}?\n\n${impact}`)) {
       return;
     }
 
     setError("");
+    setNotice("");
+    setDeletingId(record.id);
     try {
       const response = await fetch(
         `${endpoint}/${encodeURIComponent(record.id)}`,
@@ -405,6 +447,7 @@ export function AdminResourceManager({
         const body: unknown = await response.json();
         throw new Error(getErrorMessage(body, "The record could not be deleted."));
       }
+      setNotice(`${title} deleted successfully.`);
       setIsLoading(true);
       await loadItems(page);
     } catch (deleteError) {
@@ -413,6 +456,8 @@ export function AdminResourceManager({
           ? deleteError.message
           : "The record could not be deleted.",
       );
+    } finally {
+      setDeletingId("");
     }
   }
 
@@ -436,6 +481,50 @@ export function AdminResourceManager({
           {error}
         </p>
       )}
+      {notice && (
+        <p aria-live="polite" className="admin-form-success" role="status">
+          {notice}
+        </p>
+      )}
+
+      <div className="admin-resource-tools">
+        {!singleton && (
+          <label className="admin-field admin-resource-search">
+            Search {title.toLowerCase()}
+            <input
+              onChange={(event) => setSearchInput(event.target.value)}
+              placeholder="Enter a name, title, email, or keyword"
+              type="search"
+              value={searchInput}
+            />
+          </label>
+        )}
+        {filters.map((resourceFilter) => (
+          <label
+            className="admin-field admin-resource-filter"
+            key={resourceFilter.label}
+          >
+            {resourceFilter.label}
+            <select
+              onChange={(event) => {
+                setPage(1);
+                setFilter(event.target.value);
+              }}
+              value={filter}
+            >
+              <option value="">All</option>
+              {resourceFilter.options.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+        <p className="admin-list-count">
+          Showing {items.length} of {total} {title.toLowerCase()}.
+        </p>
+      </div>
 
       {editing && (
         <form className="admin-editor" onSubmit={handleSave}>
@@ -492,6 +581,70 @@ export function AdminResourceManager({
                 );
               }
 
+              if (field.type === "richtext") {
+                const recordId =
+                  typeof editing.record?.id === "string"
+                    ? editing.record.id
+                    : "new";
+                return (
+                  <div
+                    className="admin-field admin-field-wide"
+                    key={`${field.name}-${recordId}`}
+                  >
+                    {field.helper && <small>{field.helper}</small>}
+                    <Suspense
+                      fallback={
+                        <p className="admin-loading" role="status">
+                          Preparing the rich-text editor…
+                        </p>
+                      }
+                    >
+                      <BlogContentEditor
+                        key={recordId}
+                        onChange={(nextValue) =>
+                          setFieldValue(field.name, nextValue)
+                        }
+                        value={String(value)}
+                      />
+                    </Suspense>
+                  </div>
+                );
+              }
+
+              if (field.type === "media") {
+                const selectedValue = String(value);
+                const mediaValue = field.media?.previewKey
+                  ? editing.record?.[field.media.previewKey]
+                  : undefined;
+                const selectedAsset: MediaAssetSummary | null =
+                  isMediaAssetSummary(mediaValue) ? mediaValue : null;
+                return (
+                  <div className="admin-field admin-field-wide" key={field.name}>
+                    <span>{field.label}</span>
+                    <MediaPicker
+                      onSelect={(asset) => {
+                        setFieldValue(field.name, asset?.id ?? "");
+                        if (field.media?.altField) {
+                          setFieldValue(
+                            field.media.altField,
+                            asset?.altText ?? "",
+                          );
+                        }
+                        if (field.media?.captionField) {
+                          setFieldValue(
+                            field.media.captionField,
+                            asset?.caption ?? "",
+                          );
+                        }
+                      }}
+                      selectedAsset={selectedAsset}
+                      selectedId={selectedValue}
+                    />
+                    {field.helper && <small>{field.helper}</small>}
+                  </div>
+                );
+              }
+
               if (field.type === "select") {
                 return (
                   <label className="admin-field" htmlFor={fieldId} key={field.name}>
@@ -528,19 +681,14 @@ export function AdminResourceManager({
                       type="url"
                       value={String(value)}
                     />
-                    <label className="admin-file-input" htmlFor={`${fieldId}-file`}>
-                      {uploadingField === field.name
-                        ? "Uploading image…"
-                        : "Upload an image"}
-                      <input
-                        accept="image/avif,image/jpeg,image/png,image/webp"
-                        id={`${fieldId}-file`}
-                        onChange={(event) =>
-                          void handleUpload(field, event.target.files?.[0])
-                        }
-                        type="file"
-                      />
-                    </label>
+                    <MediaUpload
+                      onUploaded={(asset) =>
+                        setFieldValue(field.name, asset.url)
+                      }
+                      onUploadingChange={(uploading) =>
+                        setUploadingField(uploading ? field.name : "")
+                      }
+                    />
                     {field.helper && <small>{field.helper}</small>}
                   </div>
                 );
@@ -593,7 +741,9 @@ export function AdminResourceManager({
           </p>
         ) : items.length === 0 ? (
           <p className="admin-empty">
-            No {title.toLowerCase()} have been added yet.
+            {search || filter
+              ? `No ${title.toLowerCase()} match the current search and filter.`
+              : `No ${title.toLowerCase()} have been added yet.`}
           </p>
         ) : (
           <table className="admin-table">
@@ -626,10 +776,11 @@ export function AdminResourceManager({
                     {deletable && !singleton && (
                       <button
                         className="admin-danger-button"
+                        disabled={Boolean(deletingId)}
                         onClick={() => void handleDelete(record)}
                         type="button"
                       >
-                        Delete
+                        {deletingId === record.id ? "Deleting…" : "Delete"}
                       </button>
                     )}
                   </td>

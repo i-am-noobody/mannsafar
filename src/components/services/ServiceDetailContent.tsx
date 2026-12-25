@@ -3,10 +3,12 @@ import type { PublicService } from "@/types/content";
 import { ActionLink } from "@/components/ui/ActionLink";
 
 type ServiceDetailContentProps = {
+  bookingEnabled: boolean;
   service: PublicService;
 };
 
 export function ServiceDetailContent({
+  bookingEnabled,
   service,
 }: ServiceDetailContentProps) {
   const sections = service.content
@@ -54,7 +56,9 @@ export function ServiceDetailContent({
           <p className="eyebrow">When you feel ready</p>
           <h2>We can begin with a conversation.</h2>
         </div>
-        <ActionLink href="/booking">Explore booking</ActionLink>
+        <ActionLink href={bookingEnabled ? "/booking" : "/contact"}>
+          {bookingEnabled ? "Explore booking" : "Ask about this service"}
+        </ActionLink>
       </aside>
     </article>
   );

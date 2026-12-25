@@ -2,6 +2,7 @@ import type {
   BlogCategory,
   BlogPost,
   FaqItem,
+  MediaAsset,
   Service,
   SiteSettings,
   Testimonial,
@@ -30,12 +31,31 @@ export type PublicService = Pick<
 export type PublicArticle = Omit<
   Pick<
     BlogPost,
-    "id" | "slug" | "title" | "excerpt" | "introduction" | "content"
+    | "id"
+    | "slug"
+    | "title"
+    | "excerpt"
+    | "introduction"
+    | "content"
+    | "contentJson"
+    | "featuredImageAlt"
+    | "featuredImageCaption"
   >,
   never
 > & {
   publishedAt: Date;
   category: Pick<BlogCategory, "name"> | null;
+  featuredImage: Pick<
+    MediaAsset,
+    "id" | "url" | "altText" | "caption" | "width" | "height" | "format"
+  > | null;
+  inlineImages?: Array<{
+    nodeId: string;
+    mediaAsset: Pick<
+      MediaAsset,
+      "id" | "url" | "altText" | "caption" | "width" | "height" | "format"
+    >;
+  }>;
 };
 
 export type PublicTestimonial = Pick<

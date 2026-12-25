@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ServiceDetailContent } from "@/components/services/ServiceDetailContent";
-import { getPublicService } from "@/lib/content";
+import { getPublicService, getPublicSiteSettings } from "@/lib/content";
 
 type ServicePageProps = {
   params: Promise<{ slug: string }>;
@@ -36,11 +36,19 @@ async function ServiceDetailPageContent({
   params,
 }: ServicePageProps) {
   const { slug } = await params;
-  const service = await getPublicService(slug);
+  const [service, settings] = await Promise.all([
+    getPublicService(slug),
+    getPublicSiteSettings(),
+  ]);
 
   if (!service) {
     notFound();
   }
 
-  return <ServiceDetailContent service={service} />;
+  return (
+    <ServiceDetailContent
+      bookingEnabled={settings?.bookingEnabled ?? false}
+      service={service}
+    />
+  );
 }

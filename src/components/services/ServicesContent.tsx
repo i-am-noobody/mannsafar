@@ -5,11 +5,16 @@ import type { PublicService } from "@/types/content";
 import type { PublicPageContent } from "@prisma/client";
 
 type ServicesContentProps = {
+  bookingEnabled: boolean;
   page: PublicPageContent;
   services: PublicService[];
 };
 
-export function ServicesContent({ page, services }: ServicesContentProps) {
+export function ServicesContent({
+  bookingEnabled,
+  page,
+  services,
+}: ServicesContentProps) {
   return (
     <div className="editorial-page">
       <section className="page-section services-page">
@@ -48,7 +53,9 @@ export function ServicesContent({ page, services }: ServicesContentProps) {
         <div className="section-container page-cta-inner">
           <p className="eyebrow">{page.eyebrow}</p>
           <h2>{page.title}</h2>
-          <ActionLink href="/booking">See the first steps</ActionLink>
+          <ActionLink href={bookingEnabled ? "/booking" : "/contact"}>
+            {bookingEnabled ? "See the first steps" : "Ask about services"}
+          </ActionLink>
         </div>
       </section>
     </div>

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeAdminApi } from "@/lib/auth/authorization";
+import { revalidatePublicContent } from "@/lib/content";
 import {
   adminResourceErrorResponse,
   deleteAdminResource,
   getAdminResource,
+  isPublicContentResource,
   isAdminResource,
   parseRequestBody,
   updateAdminResource,
@@ -59,6 +61,9 @@ export async function PATCH(
   try {
     const body = await parseRequestBody(request);
     const result = await updateAdminResource(resource, id, body);
+    if (isPublicContentResource(resource)) {
+      revalidatePublicContent();
+    }
     return NextResponse.json(result);
   } catch (error) {
     return adminResourceErrorResponse(error);
@@ -81,6 +86,9 @@ export async function DELETE(
 
   try {
     await deleteAdminResource(resource, id);
+    if (isPublicContentResource(resource)) {
+      revalidatePublicContent();
+    }
     return new NextResponse(null, { status: 204 });
   } catch (error) {
     return adminResourceErrorResponse(error);

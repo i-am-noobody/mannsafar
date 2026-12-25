@@ -27,6 +27,11 @@ import {
   testimonialCreateSchema,
   testimonialUpdateSchema,
 } from "@/lib/validation/admin";
+import {
+  getInlineImageReferences,
+  replaceInlineImageUrls,
+  type BlogContentDocument,
+} from "@/lib/blog-content";
 
 export const ADMIN_RESOURCES = [
   "profile",
@@ -45,6 +50,39 @@ export const ADMIN_RESOURCES = [
 
 export type AdminResource = (typeof ADMIN_RESOURCES)[number];
 
+const PUBLIC_CONTENT_RESOURCES: ReadonlySet<AdminResource> = new Set([
+  "profile",
+  "qualifications",
+  "services",
+  "blog-categories",
+  "blog-posts",
+  "testimonials",
+  "settings",
+  "pages",
+  "faqs",
+]);
+
+const RESOURCE_FILTERS: Record<AdminResource, readonly string[]> = {
+  profile: [],
+  qualifications: [],
+  services: ["active", "inactive"],
+  "blog-categories": [],
+  "blog-posts": ["DRAFT", "PUBLISHED"],
+  testimonials: ["PENDING", "GRANTED", "REVOKED", "published"],
+  "contact-messages": ["NEW", "READ", "REPLIED", "ARCHIVED"],
+  "availability-rules": ["active", "inactive"],
+  "availability-exceptions": ["BLOCKED", "AVAILABLE"],
+  settings: [],
+  pages: ["published", "unpublished"],
+  faqs: ["active", "inactive"],
+};
+
+export function isPublicContentResource(
+  resource: AdminResource,
+): boolean {
+  return PUBLIC_CONTENT_RESOURCES.has(resource);
+}
+
 export type ResourcePage = {
   items: unknown[];
   page: number;
@@ -60,6 +98,89 @@ export class AdminApiError extends Error {
   ) {
     super(message);
     this.name = "AdminApiError";
+  }
+}
+
+const adminBlogPostInclude = {
+  category: { select: { id: true, name: true } },
+  featuredImage: {
+    select: {
+      id: true,
+      provider: true,
+      url: true,
+      originalFilename: true,
+      contentType: true,
+      format: true,
+      byteSize: true,
+      width: true,
+      height: true,
+      altText: true,
+      caption: true,
+      createdAt: true,
+    },
+  },
+};
+
+async function prepareBlogContent(
+  transaction: Prisma.TransactionClient,
+  document: BlogContentDocument,
+) {
+  const references = getInlineImageReferences(document);
+  const mediaIds = [...new Set(references.map((reference) => reference.mediaAssetId))];
+  if (mediaIds.length === 0) {
+    return { document, references };
+  }
+
+  const assets = await transaction.mediaAsset.findMany({
+    where: { id: { in: mediaIds } },
+    select: { id: true, url: true },
+  });
+  if (assets.length !== mediaIds.length) {
+    throw new AdminApiError(
+      "One or more inline images are no longer available in the media library.",
+      400,
+    );
+  }
+  const urls = new Map(assets.map((asset) => [asset.id, asset.url]));
+  return {
+    document: replaceInlineImageUrls(document, urls),
+    references,
+  };
+}
+
+async function assertMediaAssetExists(
+  transaction: Prisma.TransactionClient,
+  mediaAssetId: string | null | undefined,
+) {
+  if (!mediaAssetId) {
+    return;
+  }
+  const asset = await transaction.mediaAsset.findUnique({
+    where: { id: mediaAssetId },
+    select: { id: true },
+  });
+  if (!asset) {
+    throw new AdminApiError(
+      "The selected featured image is no longer available.",
+      400,
+    );
+  }
+}
+
+async function syncInlineImages(
+  transaction: Prisma.TransactionClient,
+  blogPostId: string,
+  references: Array<{ nodeId: string; mediaAssetId: string }>,
+) {
+  await transaction.blogPostInlineImage.deleteMany({ where: { blogPostId } });
+  if (references.length) {
+    await transaction.blogPostInlineImage.createMany({
+      data: references.map((reference) => ({
+        blogPostId,
+        nodeId: reference.nodeId,
+        mediaAssetId: reference.mediaAssetId,
+      })),
+    });
   }
 }
 
@@ -112,11 +233,23 @@ export async function listAdminResource(
   resource: AdminResource,
   requestedPage: number,
   requestedPageSize: number,
+  requestedSearch = "",
+  requestedFilter = "",
 ): Promise<ResourcePage> {
   const prisma = getPrismaClient();
   const page = validatePage(requestedPage, "page");
   const pageSize = Math.min(validatePage(requestedPageSize, "page size"), 100);
   const skip = (page - 1) * pageSize;
+  const searchResult = z.string().trim().max(120).safeParse(requestedSearch);
+  if (!searchResult.success) {
+    throw new AdminApiError("Search text must be 120 characters or fewer.", 400);
+  }
+  const search = searchResult.data;
+  const filter = requestedFilter.trim();
+  if (filter && !RESOURCE_FILTERS[resource].includes(filter)) {
+    throw new AdminApiError("The selected filter is not valid.", 400);
+  }
+  const match = { contains: search, mode: "insensitive" as const };
   const paginate = <T>(items: T[], total: number): ResourcePage => ({
     items,
     page,
@@ -126,6 +259,18 @@ export async function listAdminResource(
 
   switch (resource) {
     case "profile": {
+      const where: Prisma.TherapistProfileWhereInput = search
+        ? {
+            id: "primary",
+            OR: [
+              { displayName: match },
+              { professionalTitle: match },
+              { shortBio: match },
+              { biography: match },
+              { therapeuticApproach: match },
+            ],
+          }
+        : { id: "primary" };
       const profile = await prisma.therapistProfile.findUnique({
         where: { id: "primary" },
         include: {
@@ -134,10 +279,18 @@ export async function listAdminResource(
           },
         },
       });
-      return paginate(profile ? [profile] : [], profile ? 1 : 0);
+      const matches = profile && (!search || await prisma.therapistProfile.count({ where })) ? [profile] : [];
+      return paginate(matches, matches.length);
     }
     case "qualifications": {
-      const where = { profileId: "primary" };
+      const where: Prisma.TherapistQualificationWhereInput = {
+        profileId: "primary",
+        ...(search
+          ? {
+              OR: [{ title: match }, { institution: match }],
+            }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.therapistQualification.findMany({
           where,
@@ -148,83 +301,183 @@ export async function listAdminResource(
       return paginate(items, total);
     }
     case "services": {
+      const where: Prisma.ServiceWhereInput = {
+        ...(filter ? { isActive: filter === "active" } : {}),
+        ...(search
+          ? {
+              OR: [
+                { slug: match },
+                { title: match },
+                { shortDescription: match },
+                { description: match },
+              ],
+            }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.service.findMany({
+          where,
           orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
           skip,
           take: pageSize,
         }),
-        prisma.service.count(),
+        prisma.service.count({ where }),
       ]);
       return paginate(items, total);
     }
     case "blog-categories": {
+      const where: Prisma.BlogCategoryWhereInput = search
+        ? { OR: [{ name: match }, { slug: match }] }
+        : {};
       const [items, total] = await prisma.$transaction([
         prisma.blogCategory.findMany({
+          where,
           orderBy: { name: "asc" },
           skip,
           take: pageSize,
         }),
-        prisma.blogCategory.count(),
+        prisma.blogCategory.count({ where }),
       ]);
       return paginate(items, total);
     }
     case "blog-posts": {
+      const where: Prisma.BlogPostWhereInput = {
+        ...(filter
+          ? { status: filter === "DRAFT" ? "DRAFT" : "PUBLISHED" }
+          : {}),
+        ...(search
+          ? {
+              OR: [
+                { title: match },
+                { slug: match },
+                { excerpt: match },
+                { introduction: match },
+                { content: match },
+              ],
+            }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.blogPost.findMany({
-          include: { category: { select: { id: true, name: true } } },
+          where,
+          include: adminBlogPostInclude,
           orderBy: [{ updatedAt: "desc" }],
           skip,
           take: pageSize,
         }),
-        prisma.blogPost.count(),
+        prisma.blogPost.count({ where }),
       ]);
       return paginate(items, total);
     }
     case "testimonials": {
+      const where: Prisma.TestimonialWhereInput = {
+        ...(filter === "published"
+          ? {
+              isPublished: true,
+              consentStatus: "GRANTED",
+              consentGrantedAt: { not: null },
+            }
+          : filter
+            ? {
+                consentStatus:
+                  filter === "PENDING"
+                    ? "PENDING"
+                    : filter === "GRANTED"
+                      ? "GRANTED"
+                      : "REVOKED",
+              }
+            : {}),
+        ...(search
+          ? { OR: [{ quote: match }, { attribution: match }] }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.testimonial.findMany({
+          where,
           include: { service: { select: { id: true, title: true } } },
           orderBy: [{ sortOrder: "asc" }, { createdAt: "desc" }],
           skip,
           take: pageSize,
         }),
-        prisma.testimonial.count(),
+        prisma.testimonial.count({ where }),
       ]);
       return paginate(items, total);
     }
     case "contact-messages": {
+      const where: Prisma.ContactMessageWhereInput = {
+        ...(filter
+          ? {
+              status:
+                filter === "NEW"
+                  ? "NEW"
+                  : filter === "READ"
+                    ? "READ"
+                    : filter === "REPLIED"
+                      ? "REPLIED"
+                      : "ARCHIVED",
+            }
+          : {}),
+        ...(search
+          ? {
+              OR: [
+                { name: match },
+                { email: match },
+                { phone: match },
+                { message: match },
+              ],
+            }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.contactMessage.findMany({
+          where,
           orderBy: { createdAt: "desc" },
           skip,
           take: pageSize,
         }),
-        prisma.contactMessage.count(),
+        prisma.contactMessage.count({ where }),
       ]);
       return paginate(items, total);
     }
     case "availability-rules": {
+      const where: Prisma.AvailabilityRuleWhereInput = {
+        ...(filter ? { isActive: filter === "active" } : {}),
+        ...(search
+          ? {
+              OR: [
+                { startTime: match },
+                { endTime: match },
+                { timezone: match },
+              ],
+            }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.availabilityRule.findMany({
+          where,
           include: { service: { select: { id: true, title: true } } },
           orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
           skip,
           take: pageSize,
         }),
-        prisma.availabilityRule.count(),
+        prisma.availabilityRule.count({ where }),
       ]);
       return paginate(items, total);
     }
     case "availability-exceptions": {
+      const where: Prisma.AvailabilityExceptionWhereInput = {
+        ...(filter ? { type: filter === "BLOCKED" ? "BLOCKED" : "AVAILABLE" } : {}),
+        ...(search ? { reason: match } : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.availabilityException.findMany({
+          where,
           include: { service: { select: { id: true, title: true } } },
           orderBy: { date: "desc" },
           skip,
           take: pageSize,
         }),
-        prisma.availabilityException.count(),
+        prisma.availabilityException.count({ where }),
       ]);
       return paginate(items, total);
     }
@@ -232,27 +485,60 @@ export async function listAdminResource(
       const settings = await prisma.siteSettings.findUnique({
         where: { id: "primary" },
       });
-      return paginate(settings ? [settings] : [], settings ? 1 : 0);
+      const matches =
+        settings &&
+        (!search ||
+          [
+            settings.siteName,
+            settings.siteDescription,
+            settings.contactEmail,
+            settings.contactPhone,
+            settings.contactAddress,
+          ].some((value) => value.toLocaleLowerCase().includes(search.toLocaleLowerCase())))
+          ? [settings]
+          : [];
+      return paginate(matches, matches.length);
     }
     case "pages": {
+      const where: Prisma.PublicPageContentWhereInput = {
+        ...(filter ? { isPublished: filter === "published" } : {}),
+        ...(search
+          ? {
+              OR: [
+                { slug: match },
+                { title: match },
+                { description: match },
+                { body: match },
+              ],
+            }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.publicPageContent.findMany({
+          where,
           orderBy: { slug: "asc" },
           skip,
           take: pageSize,
         }),
-        prisma.publicPageContent.count(),
+        prisma.publicPageContent.count({ where }),
       ]);
       return paginate(items, total);
     }
     case "faqs": {
+      const where: Prisma.FaqItemWhereInput = {
+        ...(filter ? { isActive: filter === "active" } : {}),
+        ...(search
+          ? { OR: [{ question: match }, { answer: match }] }
+          : {}),
+      };
       const [items, total] = await prisma.$transaction([
         prisma.faqItem.findMany({
+          where,
           orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
           skip,
           take: pageSize,
         }),
-        prisma.faqItem.count(),
+        prisma.faqItem.count({ where }),
       ]);
       return paginate(items, total);
     }
@@ -281,7 +567,7 @@ export async function getAdminResource(
     case "blog-posts":
       return prisma.blogPost.findUniqueOrThrow({
         where: { id },
-        include: { category: { select: { id: true, name: true } } },
+        include: adminBlogPostInclude,
       });
     case "testimonials":
       return prisma.testimonial.findUniqueOrThrow({ where: { id } });
@@ -332,12 +618,29 @@ export async function createAdminResource(
       });
     case "blog-posts": {
       const data = parseInput(blogPostCreateSchema, input);
-      return prisma.blogPost.create({
-        data: {
-          ...data,
-          publishedAt: data.status === "PUBLISHED" ? new Date() : null,
-        },
-        include: { category: { select: { id: true, name: true } } },
+      return prisma.$transaction(async (transaction) => {
+        const content = data.contentJson
+          ? await prepareBlogContent(transaction, data.contentJson)
+          : null;
+        await assertMediaAssetExists(
+          transaction,
+          data.featuredImageId,
+        );
+        const post = await transaction.blogPost.create({
+          data: {
+            ...data,
+            ...(content ? { contentJson: content.document } : {}),
+            ...(!data.featuredImageId
+              ? { featuredImageAlt: "", featuredImageCaption: "" }
+              : {}),
+            publishedAt: data.status === "PUBLISHED" ? new Date() : null,
+          },
+          include: adminBlogPostInclude,
+        });
+        if (content) {
+          await syncInlineImages(transaction, post.id, content.references);
+        }
+        return post;
       });
     }
     case "testimonials": {
@@ -451,14 +754,52 @@ export async function updateAdminResource(
       });
     case "blog-posts": {
       const data = parseInput(blogPostUpdateSchema, input);
-      return prisma.blogPost.update({
-        where: { id },
-        data: {
+      return prisma.$transaction(async (transaction) => {
+        const existing = await transaction.blogPost.findUnique({
+          where: { id },
+          select: { status: true, publishedAt: true },
+        });
+        if (!existing) {
+          throw new AdminApiError("The requested record was not found.", 404);
+        }
+
+        const content = data.contentJson
+          ? await prepareBlogContent(transaction, data.contentJson)
+          : null;
+        await assertMediaAssetExists(
+          transaction,
+          data.featuredImageId,
+        );
+        const nextStatus = data.status ?? existing.status;
+        const publishedAt =
+          nextStatus === "DRAFT"
+            ? null
+            : existing.status === "PUBLISHED" && existing.publishedAt
+              ? existing.publishedAt
+              : new Date();
+        const updateData: Prisma.BlogPostUpdateInput = {
           ...data,
-          ...(data.status === "PUBLISHED" ? { publishedAt: new Date() } : {}),
-          ...(data.status === "DRAFT" ? { publishedAt: null } : {}),
-        },
-        include: { category: { select: { id: true, name: true } } },
+          ...(content ? { contentJson: content.document } : {}),
+          ...(data.featuredImageId === null
+            ? { featuredImageAlt: "", featuredImageCaption: "" }
+            : {}),
+          publishedAt,
+        };
+        if (data.content !== undefined && data.contentJson === undefined) {
+          updateData.contentJson = Prisma.DbNull;
+        }
+        const post = await transaction.blogPost.update({
+          where: { id },
+          data: updateData,
+          include: adminBlogPostInclude,
+        });
+        if (content) {
+          await syncInlineImages(transaction, id, content.references);
+        }
+        if (data.content !== undefined && data.contentJson === undefined) {
+          await syncInlineImages(transaction, id, []);
+        }
+        return post;
       });
     }
     case "testimonials": {

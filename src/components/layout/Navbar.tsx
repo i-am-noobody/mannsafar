@@ -7,7 +7,7 @@ import { NAV_ITEMS } from "@/lib/site";
 import { useMobileMenu } from "@/hooks/use-mobile-menu";
 import { ActionLink } from "@/components/ui/ActionLink";
 
-export function Navbar() {
+export function Navbar({ bookingEnabled }: { bookingEnabled: boolean }) {
   const pathname = usePathname();
   const { isOpen, closeMenu, toggleMenu } = useMobileMenu();
 
@@ -59,8 +59,11 @@ export function Navbar() {
               {item.label}
             </Link>
           ))}
-          <ActionLink href="/booking" onClick={closeMenu}>
-            Begin here
+          <ActionLink
+            href={bookingEnabled ? "/booking" : "/contact"}
+            onClick={closeMenu}
+          >
+            {bookingEnabled ? "Begin here" : "Contact us"}
           </ActionLink>
         </nav>
       </div>

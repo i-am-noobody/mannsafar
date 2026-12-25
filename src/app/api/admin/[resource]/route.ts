@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { authorizeAdminApi } from "@/lib/auth/authorization";
+import { revalidatePublicContent } from "@/lib/content";
 import {
   adminResourceErrorResponse,
   createAdminResource,
+  isPublicContentResource,
   isAdminResource,
   listAdminResource,
   parseRequestBody,
@@ -35,10 +37,12 @@ export async function GET(
 
   const page = Number(request.nextUrl.searchParams.get("page") ?? "1");
   const pageSize = Number(request.nextUrl.searchParams.get("pageSize") ?? "20");
+  const search = request.nextUrl.searchParams.get("search") ?? "";
+  const filter = request.nextUrl.searchParams.get("filter") ?? "";
 
   try {
     return NextResponse.json(
-      await listAdminResource(resource, page, pageSize),
+      await listAdminResource(resource, page, pageSize, search, filter),
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (error) {
@@ -63,6 +67,9 @@ export async function POST(
   try {
     const body = await parseRequestBody(request);
     const result = await createAdminResource(resource, body);
+    if (isPublicContentResource(resource)) {
+      revalidatePublicContent();
+    }
     return NextResponse.json(result, { status: 201 });
   } catch (error) {
     return adminResourceErrorResponse(error);
@@ -86,6 +93,9 @@ export async function PATCH(
   try {
     const body = await parseRequestBody(request);
     const result = await updateAdminResource(resource, undefined, body);
+    if (isPublicContentResource(resource)) {
+      revalidatePublicContent();
+    }
     return NextResponse.json(result);
   } catch (error) {
     return adminResourceErrorResponse(error);

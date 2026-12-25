@@ -32,14 +32,17 @@ async function HomepageSections() {
 
   return (
     <>
-      <HomeIntroduction />
-      <AboutPreview />
+      <HomeIntroduction
+        profile={content.profile}
+        settings={content.settings}
+      />
+      <AboutPreview settings={content.settings} />
       <HomeServices
         services={content.services}
         settings={content.settings}
       />
-      <ApproachSection />
-      <CampaignStories />
+      <ApproachSection settings={content.settings} />
+      <CampaignStories content={content.campaigns} />
       <OnlineConsultation
         services={content.services}
         settings={content.settings}

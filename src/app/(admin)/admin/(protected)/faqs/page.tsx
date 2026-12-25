@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AdminResourceManager } from "@/components/admin/AdminResourceManager";
 import {
   faqColumns,
+  faqFilters,
   faqFields,
 } from "@/components/admin/resource-config";
 
@@ -18,6 +19,7 @@ export default function AdminFaqPage() {
       description="Keep answers clear and only publish questions that are relevant to the practice."
       endpoint="/api/admin/faqs"
       fields={faqFields}
+      filters={faqFilters}
       title="Frequently asked questions"
     />
   );

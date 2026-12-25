@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AdminResourceManager } from "@/components/admin/AdminResourceManager";
 import {
   pageColumns,
+  pageFilters,
   pageFields,
 } from "@/components/admin/resource-config";
 
@@ -15,9 +16,10 @@ export default function AdminPagesPage() {
     <AdminResourceManager
       columns={pageColumns}
       createLabel="Add page content"
-      description="Edit the public route introductions and long-form page copy."
+      description="Edit public page copy. A page with the key “campaigns” also controls homepage campaign text."
       endpoint="/api/admin/pages"
       fields={pageFields}
+      filters={pageFilters}
       title="Public pages"
     />
   );

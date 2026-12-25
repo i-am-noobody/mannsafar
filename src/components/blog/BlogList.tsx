@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { PublicArticle } from "@/types/content";
 import { formatDate } from "@/utils/format-date";
 import { PageIntro } from "@/components/shared/PageIntro";
+import { BlogFeaturedImage } from "@/components/blog/BlogFeaturedImage";
 import type { PublicPageContent } from "@prisma/client";
 
 type BlogListProps = {
@@ -33,6 +34,16 @@ export function BlogList({
             <article className="journal-row" key={article.slug}>
               <span className="journal-index">0{index + 1}</span>
               <div className="journal-copy">
+                {article.featuredImage && (
+                  <BlogFeaturedImage
+                    alt={
+                      article.featuredImageAlt ||
+                      article.featuredImage.altText
+                    }
+                    className="blog-card-image"
+                    src={article.featuredImage.url}
+                  />
+                )}
                 <p className="article-meta">
                   {article.category?.name ?? ""}{" "}
                   {article.category && <span aria-hidden="true">·</span>}{" "}

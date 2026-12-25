@@ -29,6 +29,11 @@ enum AvailabilityExceptionType {
   AVAILABLE
 }
 
+enum MediaStorageType {
+  CLOUDINARY
+  EXTERNAL
+}
+
 model AdminUser {
   id           String         @id @default(uuid()) @db.Uuid
   email        String         @unique
@@ -119,21 +124,61 @@ model BlogCategory {
 }
 
 model BlogPost {
-  id           String         @id @default(uuid()) @db.Uuid
-  slug         String         @unique
-  title        String
-  excerpt      String
-  introduction String         @default("")
-  content      String         @default("")
-  status       BlogPostStatus @default(DRAFT)
-  publishedAt  DateTime?
-  categoryId   String?        @db.Uuid
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  category     BlogCategory?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  id                 String                @id @default(uuid()) @db.Uuid
+  slug               String                @unique
+  title              String
+  excerpt            String
+  introduction       String                @default("")
+  content            String                @default("")
+  contentJson        Json?                 @db.JsonB
+  featuredImageId    String?               @db.Uuid
+  featuredImageAlt   String                @default("")
+  featuredImageCaption String              @default("")
+  status             BlogPostStatus        @default(DRAFT)
+  publishedAt        DateTime?
+  categoryId         String?               @db.Uuid
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
+  category           BlogCategory?          @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  featuredImage      MediaAsset?            @relation("BlogPostFeaturedImage", fields: [featuredImageId], references: [id], onDelete: Restrict)
+  inlineImages       BlogPostInlineImage[]
 
   @@index([status, publishedAt])
   @@index([categoryId])
+  @@index([featuredImageId])
+}
+
+model MediaAsset {
+  id               String             @id @default(uuid()) @db.Uuid
+  provider         MediaStorageType
+  providerAssetId  String?
+  url              String
+  originalFilename String?
+  contentType      String?
+  format           String?
+  byteSize         Int?
+  width            Int?
+  height           Int?
+  altText          String             @default("")
+  caption          String             @default("")
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  featuredForPosts BlogPost[]         @relation("BlogPostFeaturedImage")
+  inlineReferences BlogPostInlineImage[]
+
+  @@unique([provider, providerAssetId])
+  @@index([provider, createdAt])
+}
+
+model BlogPostInlineImage {
+  blogPostId  String     @db.Uuid
+  nodeId      String     @db.Uuid
+  mediaAssetId String    @db.Uuid
+  blogPost    BlogPost   @relation(fields: [blogPostId], references: [id], onDelete: Cascade)
+  mediaAsset  MediaAsset @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@id([blogPostId, nodeId])
+  @@index([mediaAssetId])
 }
 
 model Testimonial {

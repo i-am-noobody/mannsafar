@@ -124,6 +124,18 @@ export function BookingContent({
           <p>{page.description || settings.bookingBody}</p>
         </header>
 
+        {!settings.bookingEnabled ? (
+          <div className="booking-demo-notice" role="status">
+            <strong>Online booking is not currently open.</strong>{" "}
+            Please contact the practice to ask about availability.
+            <p>
+              <Link className="editorial-link" href="/contact">
+                Contact the practice <span aria-hidden="true">↗</span>
+              </Link>
+            </p>
+          </div>
+        ) : (
+          <>
         <div className="booking-demo-notice" role="note">
           <strong>Demonstration only.</strong> Dates and time slots are examples.
           No calendar or payment service is connected.
@@ -429,6 +441,8 @@ export function BookingContent({
           page is refreshed or closed. See the{" "}
           <Link href="/privacy">privacy policy</Link>.
         </p>
+          </>
+        )}
       </section>
     </div>
   );

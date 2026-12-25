@@ -2,7 +2,11 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { ServicesContent } from "@/components/services/ServicesContent";
-import { getPublicPage, getPublicServices } from "@/lib/content";
+import {
+  getPublicPage,
+  getPublicServices,
+  getPublicSiteSettings,
+} from "@/lib/content";
 
 export const metadata: Metadata = {
   title: "Services",
@@ -19,13 +23,20 @@ export default function ServicesPage() {
 }
 
 async function ServicesPageContent() {
-  const [page, services] = await Promise.all([
+  const [page, services, settings] = await Promise.all([
     getPublicPage("services"),
     getPublicServices(),
+    getPublicSiteSettings(),
   ]);
   if (!page) {
     notFound();
   }
 
-  return <ServicesContent page={page} services={services} />;
+  return (
+    <ServicesContent
+      bookingEnabled={settings?.bookingEnabled ?? false}
+      page={page}
+      services={services}
+    />
+  );
 }

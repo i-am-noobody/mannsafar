@@ -7,11 +7,18 @@ export type AdminFieldType =
   | "date"
   | "time"
   | "email"
-  | "image";
+  | "image"
+  | "media"
+  | "richtext";
 
 export type AdminFieldOption = {
   value: string;
   label: string;
+};
+
+export type AdminResourceFilter = {
+  label: string;
+  options: AdminFieldOption[];
 };
 
 export type AdminResourceField = {
@@ -30,6 +37,11 @@ export type AdminResourceField = {
   optionLabel?: string;
   optionValue?: string;
   valueType?: "number";
+  media?: {
+    previewKey?: string;
+    altField?: string;
+    captionField?: string;
+  };
 };
 
 export type AdminResourceColumn = {

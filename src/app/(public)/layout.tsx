@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { Footer } from "@/components/layout/Footer";
 import { Navbar } from "@/components/layout/Navbar";
+import { getPublicSiteSettings } from "@/lib/content";
 
 export default function PublicLayout({
   children,
@@ -16,10 +17,15 @@ export default function PublicLayout({
           </header>
         }
       >
-        <Navbar />
+        <PublicNavigation />
       </Suspense>
       <main id="main-content">{children}</main>
       <Footer />
     </div>
   );
+}
+
+async function PublicNavigation() {
+  const settings = await getPublicSiteSettings();
+  return <Navbar bookingEnabled={settings?.bookingEnabled ?? false} />;
 }

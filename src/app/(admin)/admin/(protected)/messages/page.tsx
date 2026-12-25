@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { AdminResourceManager } from "@/components/admin/AdminResourceManager";
 import {
   contactMessageColumns,
+  contactMessageFilters,
   contactMessageFields,
 } from "@/components/admin/resource-config";
 
@@ -18,6 +19,7 @@ export default function AdminMessagesPage() {
       description="Review and update enquiries received through the public contact form."
       endpoint="/api/admin/contact-messages"
       fields={contactMessageFields}
+      filters={contactMessageFilters}
       title="Contact messages"
     />
   );

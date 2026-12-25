@@ -2,8 +2,10 @@ import type { Metadata } from "next";
 import { AdminResourceManager } from "@/components/admin/AdminResourceManager";
 import {
   availabilityExceptionColumns,
+  availabilityExceptionFilters,
   availabilityExceptionFields,
   availabilityRuleColumns,
+  availabilityRuleFilters,
   availabilityRuleFields,
 } from "@/components/admin/resource-config";
 
@@ -21,6 +23,7 @@ export default function AdminAvailabilityPage() {
         description="Maintain the practice's weekly availability configuration. The public booking remains a sample preview."
         endpoint="/api/admin/availability-rules"
         fields={availabilityRuleFields}
+        filters={availabilityRuleFilters}
         title="Weekly availability"
       />
       <AdminResourceManager
@@ -29,6 +32,7 @@ export default function AdminAvailabilityPage() {
         description="Record blocked dates or one-off availability overrides."
         endpoint="/api/admin/availability-exceptions"
         fields={availabilityExceptionFields}
+        filters={availabilityExceptionFilters}
         title="Availability exceptions"
       />
     </div>

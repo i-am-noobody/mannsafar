@@ -1,18 +1,35 @@
 import "server-only";
-import { connection } from "next/server";
+import {
+  cacheLife,
+  cacheTag,
+  revalidatePath,
+  revalidateTag,
+} from "next/cache";
 import { getPrismaClient } from "@/lib/prisma";
 import type { PublicArticle } from "@/types/content";
 
 const ARTICLE_PAGE_SIZE = 10;
+export const PUBLIC_CONTENT_CACHE_TAG = "public-content";
+
+export function revalidatePublicContent() {
+  revalidateTag(PUBLIC_CONTENT_CACHE_TAG, { expire: 0 });
+  revalidatePath("/(public)", "layout");
+}
 
 export async function getPublicSiteSettings() {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   return prisma.siteSettings.findUnique({ where: { id: "primary" } });
 }
 
 export async function getPublicProfile() {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   return prisma.therapistProfile.findUnique({
     where: { id: "primary" },
@@ -25,7 +42,10 @@ export async function getPublicProfile() {
 }
 
 export async function getPublicPage(slug: string) {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   return prisma.publicPageContent.findFirst({
     where: { slug, isPublished: true },
@@ -33,7 +53,10 @@ export async function getPublicPage(slug: string) {
 }
 
 export async function getPublicServices() {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   return prisma.service.findMany({
     where: { isActive: true },
@@ -53,7 +76,10 @@ export async function getPublicServices() {
 }
 
 export async function getPublicService(slug: string) {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   return prisma.service.findFirst({
     where: { slug, isActive: true },
@@ -75,7 +101,10 @@ export async function getPublishedArticles(
   requestedPage = 1,
   requestedPageSize = ARTICLE_PAGE_SIZE,
 ) {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   const page =
     Number.isSafeInteger(requestedPage) && requestedPage > 0
@@ -89,10 +118,23 @@ export async function getPublishedArticles(
     status: "PUBLISHED" as const,
     publishedAt: { lte: new Date() },
   };
-  const [records, total] = await prisma.$transaction([
+  const [records, total] = await Promise.all([
     prisma.blogPost.findMany({
       where,
-      include: { category: { select: { name: true } } },
+      include: {
+        category: { select: { name: true } },
+        featuredImage: {
+          select: {
+            id: true,
+            url: true,
+            altText: true,
+            caption: true,
+            width: true,
+            height: true,
+            format: true,
+          },
+        },
+      },
       orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
@@ -112,7 +154,10 @@ export async function getPublishedArticles(
 }
 
 export async function getPublishedArticle(slug: string) {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   const article = await prisma.blogPost.findFirst({
     where: {
@@ -120,7 +165,36 @@ export async function getPublishedArticle(slug: string) {
       status: "PUBLISHED",
       publishedAt: { lte: new Date() },
     },
-    include: { category: { select: { name: true } } },
+    include: {
+      category: { select: { name: true } },
+      featuredImage: {
+        select: {
+          id: true,
+          url: true,
+          altText: true,
+          caption: true,
+          width: true,
+          height: true,
+          format: true,
+        },
+      },
+      inlineImages: {
+        select: {
+          nodeId: true,
+          mediaAsset: {
+            select: {
+              id: true,
+              url: true,
+              altText: true,
+              caption: true,
+              width: true,
+              height: true,
+              format: true,
+            },
+          },
+        },
+      },
+    },
   });
 
   if (!article || !article.publishedAt) {
@@ -131,7 +205,10 @@ export async function getPublishedArticle(slug: string) {
 }
 
 export async function getPublishedTestimonials(limit = 6) {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   return prisma.testimonial.findMany({
     where: {
@@ -151,7 +228,10 @@ export async function getPublishedTestimonials(limit = 6) {
 }
 
 export async function getPublicFaqs() {
-  await connection();
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
   const prisma = getPrismaClient();
   return prisma.faqItem.findMany({
     where: { isActive: true },
@@ -160,17 +240,76 @@ export async function getPublicFaqs() {
   });
 }
 
+export type HomepageCampaignContent =
+  | { status: "missing" | "unpublished" }
+  | {
+      status: "published";
+      page: {
+        eyebrow: string;
+        title: string;
+        description: string;
+        body: string;
+      };
+    };
+
+export async function getHomepageCampaignContent(): Promise<HomepageCampaignContent> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag(PUBLIC_CONTENT_CACHE_TAG);
+
+  const prisma = getPrismaClient();
+  const page = await prisma.publicPageContent.findUnique({
+    where: { slug: "campaigns" },
+    select: {
+      isPublished: true,
+      eyebrow: true,
+      title: true,
+      description: true,
+      body: true,
+    },
+  });
+
+  if (!page) {
+    return { status: "missing" };
+  }
+  if (!page.isPublished) {
+    return { status: "unpublished" };
+  }
+
+  return {
+    status: "published",
+    page: {
+      eyebrow: page.eyebrow,
+      title: page.title,
+      description: page.description,
+      body: page.body,
+    },
+  };
+}
+
 export async function getHomepageContent() {
-  const [settings, services, testimonials, articles, faqs] = await Promise.all([
+  const [
+    settings,
+    profile,
+    services,
+    testimonials,
+    articles,
+    faqs,
+    campaigns,
+  ] = await Promise.all([
     getPublicSiteSettings(),
+    getPublicProfile(),
     getPublicServices(),
     getPublishedTestimonials(1),
     getPublishedArticles(1, 3),
     getPublicFaqs(),
+    getHomepageCampaignContent(),
   ]);
 
   return {
     settings,
+    profile,
+    campaigns,
     services,
     testimonials,
     articles: articles.items,

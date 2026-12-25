@@ -29,7 +29,9 @@ export function ContactContent({ page, settings }: ContactContentProps) {
             <p className="eyebrow">Take your time</p>
             <h2>{page.title}</h2>
             <p>{page.body}</p>
-            <ActionLink href="/booking">Explore the booking preview</ActionLink>
+            {settings?.bookingEnabled && (
+              <ActionLink href="/booking">Explore the booking preview</ActionLink>
+            )}
           </div>
           <aside className="contact-aside">
             <h3>Practice contact details</h3>

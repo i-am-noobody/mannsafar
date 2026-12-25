@@ -1,5 +1,12 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
+import { notFound } from "next/navigation";
 import { AboutContent } from "@/components/about/AboutContent";
+import {
+  getPublicPage,
+  getPublicProfile,
+  getPublicSiteSettings,
+} from "@/lib/content";
 
 export const metadata: Metadata = {
   title: "About",
@@ -8,5 +15,28 @@ export const metadata: Metadata = {
 };
 
 export default function AboutPage() {
-  return <AboutContent />;
+  return (
+    <Suspense fallback={<p className="content-loading">Loading about details…</p>}>
+      <AboutPageContent />
+    </Suspense>
+  );
+}
+
+async function AboutPageContent() {
+  const [page, profile, settings] = await Promise.all([
+    getPublicPage("about"),
+    getPublicProfile(),
+    getPublicSiteSettings(),
+  ]);
+  if (!page) {
+    notFound();
+  }
+
+  return (
+    <AboutContent
+      bookingEnabled={settings?.bookingEnabled ?? false}
+      page={page}
+      profile={profile}
+    />
+  );
 }
