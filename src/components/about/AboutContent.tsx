@@ -62,7 +62,7 @@ export function AboutContent({
             </div>
           ) : null}
           <blockquote className="about-listening-quote">
-            We may not always have the right answers. But we can listen.
+            We may not always have the right answers. hjhgjhgjBut we can listen.
           </blockquote>
           <ActionLink href="/services" variant="outline">
             Explore ways of working
