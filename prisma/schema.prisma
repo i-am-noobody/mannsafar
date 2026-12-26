@@ -130,7 +130,6 @@ model BlogPost {
   excerpt            String
   introduction       String                @default("")
   content            String                @default("")
-  contentJson        Json?                 @db.JsonB
   featuredImageId    String?               @db.Uuid
   featuredImageAlt   String                @default("")
   featuredImageCaption String              @default("")
