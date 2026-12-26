@@ -4,7 +4,7 @@ import { formatDate } from "@/utils/format-date";
 import { ActionLink } from "@/components/ui/ActionLink";
 import { BlogContentRenderer } from "@/components/blog/BlogContentRenderer";
 import { BlogFeaturedImage } from "@/components/blog/BlogFeaturedImage";
-import { readBlogContentDocument } from "@/lib/blog-content";
+import { legacyBlogTextToDocument } from "@/lib/blog-content";
 
 type BlogArticleContentProps = {
   article: PublicArticle;
@@ -15,10 +15,7 @@ export function BlogArticleContent({
   article,
   bookingEnabled,
 }: BlogArticleContentProps) {
-  const document = readBlogContentDocument(
-    article.contentJson,
-    article.content,
-  );
+  const document = legacyBlogTextToDocument(article.content);
   const imageUrls = Object.fromEntries(
     (article.inlineImages ?? []).map(({ mediaAsset }) => [
       mediaAsset.id,

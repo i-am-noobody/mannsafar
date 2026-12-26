@@ -141,12 +141,7 @@ export const blogPostFields = [
   { name: "slug", label: "URL slug", type: "text", required: true, maxLength: 80 },
   { name: "excerpt", label: "Excerpt", type: "textarea", required: true, rows: 3, maxLength: 500 },
   { name: "introduction", label: "Introduction", type: "textarea", rows: 4, maxLength: 2000 },
-  {
-    name: "contentJson",
-    label: "Article body",
-    type: "richtext",
-    helper: "Rich article content is stored as validated structured data.",
-  },
+  { name: "content", label: "Article body", type: "textarea", rows: 12, maxLength: 30000 },
   {
     name: "featuredImageId",
     label: "Featured image",

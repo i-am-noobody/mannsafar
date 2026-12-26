@@ -20,7 +20,6 @@ CREATE TABLE "MediaAsset" (
 );
 
 ALTER TABLE "BlogPost"
-    ADD COLUMN "contentJson" JSONB,
     ADD COLUMN "featuredImageId" UUID,
     ADD COLUMN "featuredImageAlt" TEXT NOT NULL DEFAULT '',
     ADD COLUMN "featuredImageCaption" TEXT NOT NULL DEFAULT '';

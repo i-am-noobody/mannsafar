@@ -37,7 +37,6 @@ export type PublicArticle = Omit<
     | "excerpt"
     | "introduction"
     | "content"
-    | "contentJson"
     | "featuredImageAlt"
     | "featuredImageCaption"
   >,

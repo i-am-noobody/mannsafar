@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { blogContentDocumentSchema } from "@/lib/blog-content";
 
 const slugSchema = z
   .string()
@@ -112,7 +111,6 @@ const blogPostFields = z
     excerpt: shortText(500),
     introduction: optionalText(2000).default(""),
     content: optionalText(30_000).default(""),
-    contentJson: blogContentDocumentSchema.optional(),
     featuredImageId: z.uuid().nullable().optional(),
     featuredImageAlt: optionalText(500).default(""),
     featuredImageCaption: optionalText(500).default(""),

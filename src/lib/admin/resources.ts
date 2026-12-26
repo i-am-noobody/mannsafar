@@ -27,11 +27,6 @@ import {
   testimonialCreateSchema,
   testimonialUpdateSchema,
 } from "@/lib/validation/admin";
-import {
-  getInlineImageReferences,
-  replaceInlineImageUrls,
-  type BlogContentDocument,
-} from "@/lib/blog-content";
 
 export const ADMIN_RESOURCES = [
   "profile",
@@ -121,33 +116,6 @@ const adminBlogPostInclude = {
   },
 };
 
-async function prepareBlogContent(
-  transaction: Prisma.TransactionClient,
-  document: BlogContentDocument,
-) {
-  const references = getInlineImageReferences(document);
-  const mediaIds = [...new Set(references.map((reference) => reference.mediaAssetId))];
-  if (mediaIds.length === 0) {
-    return { document, references };
-  }
-
-  const assets = await transaction.mediaAsset.findMany({
-    where: { id: { in: mediaIds } },
-    select: { id: true, url: true },
-  });
-  if (assets.length !== mediaIds.length) {
-    throw new AdminApiError(
-      "One or more inline images are no longer available in the media library.",
-      400,
-    );
-  }
-  const urls = new Map(assets.map((asset) => [asset.id, asset.url]));
-  return {
-    document: replaceInlineImageUrls(document, urls),
-    references,
-  };
-}
-
 async function assertMediaAssetExists(
   transaction: Prisma.TransactionClient,
   mediaAssetId: string | null | undefined,
@@ -164,23 +132,6 @@ async function assertMediaAssetExists(
       "The selected featured image is no longer available.",
       400,
     );
-  }
-}
-
-async function syncInlineImages(
-  transaction: Prisma.TransactionClient,
-  blogPostId: string,
-  references: Array<{ nodeId: string; mediaAssetId: string }>,
-) {
-  await transaction.blogPostInlineImage.deleteMany({ where: { blogPostId } });
-  if (references.length) {
-    await transaction.blogPostInlineImage.createMany({
-      data: references.map((reference) => ({
-        blogPostId,
-        nodeId: reference.nodeId,
-        mediaAssetId: reference.mediaAssetId,
-      })),
-    });
   }
 }
 
@@ -619,17 +570,13 @@ export async function createAdminResource(
     case "blog-posts": {
       const data = parseInput(blogPostCreateSchema, input);
       return prisma.$transaction(async (transaction) => {
-        const content = data.contentJson
-          ? await prepareBlogContent(transaction, data.contentJson)
-          : null;
         await assertMediaAssetExists(
           transaction,
           data.featuredImageId,
         );
-        const post = await transaction.blogPost.create({
+        return transaction.blogPost.create({
           data: {
             ...data,
-            ...(content ? { contentJson: content.document } : {}),
             ...(!data.featuredImageId
               ? { featuredImageAlt: "", featuredImageCaption: "" }
               : {}),
@@ -637,10 +584,6 @@ export async function createAdminResource(
           },
           include: adminBlogPostInclude,
         });
-        if (content) {
-          await syncInlineImages(transaction, post.id, content.references);
-        }
-        return post;
       });
     }
     case "testimonials": {
@@ -763,9 +706,6 @@ export async function updateAdminResource(
           throw new AdminApiError("The requested record was not found.", 404);
         }
 
-        const content = data.contentJson
-          ? await prepareBlogContent(transaction, data.contentJson)
-          : null;
         await assertMediaAssetExists(
           transaction,
           data.featuredImageId,
@@ -779,27 +719,16 @@ export async function updateAdminResource(
               : new Date();
         const updateData: Prisma.BlogPostUpdateInput = {
           ...data,
-          ...(content ? { contentJson: content.document } : {}),
           ...(data.featuredImageId === null
             ? { featuredImageAlt: "", featuredImageCaption: "" }
             : {}),
           publishedAt,
         };
-        if (data.content !== undefined && data.contentJson === undefined) {
-          updateData.contentJson = Prisma.DbNull;
-        }
-        const post = await transaction.blogPost.update({
+        return transaction.blogPost.update({
           where: { id },
           data: updateData,
           include: adminBlogPostInclude,
         });
-        if (content) {
-          await syncInlineImages(transaction, id, content.references);
-        }
-        if (data.content !== undefined && data.contentJson === undefined) {
-          await syncInlineImages(transaction, id, []);
-        }
-        return post;
       });
     }
     case "testimonials": {
