@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { PageIntro } from "@/components/shared/PageIntro";
 import { ActionLink } from "@/components/ui/ActionLink";
-import type { PublicService } from "@/types/content";
-import type { PublicPageContent } from "@prisma/client";
+import type { PublicPage, PublicService } from "@/types/content";
 
 type ServicesContentProps = {
   bookingEnabled: boolean;
-  page: PublicPageContent;
+  page: PublicPage;
   services: PublicService[];
 };
 

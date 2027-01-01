@@ -4,13 +4,12 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { SAMPLE_TIME_SLOTS } from "@/lib/booking-config";
 import { formatDate } from "@/utils/format-date";
-import type { PublicService, PublicSettings } from "@/types/content";
-import type { PublicPageContent } from "@prisma/client";
+import type { PublicPage, PublicService, PublicSettings } from "@/types/content";
 
 const STEPS = ["Service", "Date & time", "Your details", "Review", "Payment"];
 
 type BookingContentProps = {
-  page: PublicPageContent;
+  page: PublicPage;
   services: PublicService[];
   settings: PublicSettings;
 };

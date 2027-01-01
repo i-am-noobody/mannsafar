@@ -1,9 +1,8 @@
 import { PageIntro } from "@/components/shared/PageIntro";
-import type { PublicTestimonial } from "@/types/content";
-import type { PublicPageContent } from "@prisma/client";
+import type { PublicPage, PublicTestimonial } from "@/types/content";
 
 type TestimonialPageContentProps = {
-  page: PublicPageContent;
+  page: PublicPage;
   testimonials: PublicTestimonial[];
 };
 

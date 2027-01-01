@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { BookingContent } from "@/components/booking/BookingContent";
 import {
   getPublicPage,
@@ -28,9 +27,6 @@ async function BookingPageContent() {
     getPublicServices(),
     getPublicSiteSettings(),
   ]);
-  if (!page) {
-    notFound();
-  }
   if (!settings) {
     return (
       <p className="content-empty" role="status">

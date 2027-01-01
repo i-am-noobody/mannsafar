@@ -1,11 +1,10 @@
 import { PageIntro } from "@/components/shared/PageIntro";
 import { ActionLink } from "@/components/ui/ActionLink";
 import { ContactForm } from "@/components/contact/ContactForm";
-import type { PublicSettings } from "@/types/content";
-import type { PublicPageContent } from "@prisma/client";
+import type { PublicPage, PublicSettings } from "@/types/content";
 
 type ContactContentProps = {
-  page: PublicPageContent;
+  page: PublicPage;
   settings: PublicSettings | null;
 };
 

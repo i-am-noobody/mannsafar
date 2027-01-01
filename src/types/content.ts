@@ -3,6 +3,7 @@ import type {
   BlogPost,
   FaqItem,
   MediaAsset,
+  PublicPageContent,
   Service,
   SiteSettings,
   Testimonial,
@@ -26,6 +27,11 @@ export type PublicService = Pick<
   | "durationMinutes"
   | "feeCents"
   | "currency"
+>;
+
+export type PublicPage = Pick<
+  PublicPageContent,
+  "slug" | "eyebrow" | "title" | "description" | "body"
 >;
 
 export type PublicArticle = Omit<

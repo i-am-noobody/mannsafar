@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { BlogList } from "@/components/blog/BlogList";
 import { getPublicPage, getPublishedArticles } from "@/lib/content";
 
@@ -33,10 +32,6 @@ async function BlogPageContent({ searchParams }: BlogPageProps) {
     getPublicPage("blog"),
     getPublishedArticles(currentPage),
   ]);
-
-  if (!page) {
-    notFound();
-  }
 
   return (
     <BlogList

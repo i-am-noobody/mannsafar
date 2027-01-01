@@ -1,15 +1,14 @@
 import Image from "next/image";
 import { PageIntro } from "@/components/shared/PageIntro";
 import { ActionLink } from "@/components/ui/ActionLink";
-import type { PublicPageContent } from "@prisma/client";
-import type { PublicProfile } from "@/types/content";
+import type { PublicPage, PublicProfile } from "@/types/content";
 
 export function AboutContent({
   page,
   profile,
   bookingEnabled,
 }: {
-  page: PublicPageContent;
+  page: PublicPage;
   profile: PublicProfile | null;
   bookingEnabled: boolean;
 }) {

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { AboutContent } from "@/components/about/AboutContent";
 import {
   getPublicPage,
@@ -28,10 +27,6 @@ async function AboutPageContent() {
     getPublicProfile(),
     getPublicSiteSettings(),
   ]);
-  if (!page) {
-    notFound();
-  }
-
   return (
     <AboutContent
       bookingEnabled={settings?.bookingEnabled ?? false}

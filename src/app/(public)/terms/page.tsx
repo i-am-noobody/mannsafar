@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { LegalPageContent } from "@/components/shared/LegalPageContent";
 import { getPublicPage, getPublicSiteSettings } from "@/lib/content";
 
@@ -22,10 +21,6 @@ async function TermsPageContent() {
     getPublicPage("terms"),
     getPublicSiteSettings(),
   ]);
-  if (!page) {
-    notFound();
-  }
-
   return (
     <LegalPageContent
       eyebrow={page.eyebrow}

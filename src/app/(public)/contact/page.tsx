@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { ContactContent } from "@/components/contact/ContactContent";
 import { getPublicPage, getPublicSiteSettings } from "@/lib/content";
 
@@ -23,9 +22,5 @@ async function ContactPageContent() {
     getPublicPage("contact"),
     getPublicSiteSettings(),
   ]);
-  if (!page) {
-    notFound();
-  }
-
   return <ContactContent page={page} settings={settings} />;
 }

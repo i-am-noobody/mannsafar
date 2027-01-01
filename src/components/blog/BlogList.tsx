@@ -1,12 +1,11 @@
 import Link from "next/link";
-import type { PublicArticle } from "@/types/content";
+import type { PublicArticle, PublicPage } from "@/types/content";
 import { formatDate } from "@/utils/format-date";
 import { PageIntro } from "@/components/shared/PageIntro";
 import { BlogFeaturedImage } from "@/components/blog/BlogFeaturedImage";
-import type { PublicPageContent } from "@prisma/client";
 
 type BlogListProps = {
-  page: PublicPageContent;
+  page: PublicPage;
   articles: PublicArticle[];
   currentPage: number;
   totalPages: number;

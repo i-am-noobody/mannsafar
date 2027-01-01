@@ -27,9 +27,9 @@ export function Navbar({ bookingEnabled }: { bookingEnabled: boolean }) {
             alt="Mannsafar — Transforming adversities into opportunities"
             className="brand-logo"
             height={500}
-            preload
             src="/images/brand/mannsafar-logo.jpeg"
             width={500}
+            priority
           />
         </Link>
         <button

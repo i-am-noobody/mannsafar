@@ -214,39 +214,29 @@ const termsAndConditions = [
 let activePrismaClient: ReturnType<typeof getPrismaClient> | undefined;
 
 async function seed() {
-  const parsedConfig = adminConfig.safeParse({
-    ADMIN_EMAIL: process.env.ADMIN_EMAIL,
-    ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
-  });
-
-  if (!parsedConfig.success) {
-    throw new Error(
-      "Set a valid ADMIN_EMAIL and an ADMIN_PASSWORD of at least 16 characters before seeding.",
-    );
-  }
-
-  const { ADMIN_EMAIL, ADMIN_PASSWORD } = parsedConfig.data;
-  const passwordHash = await hashPassword(ADMIN_PASSWORD);
   const prisma = getPrismaClient();
   activePrismaClient = prisma;
 
   await prisma.$transaction(async (transaction) => {
-    const admins = await transaction.adminUser.findMany({ take: 2 });
-    const existingAdmin = admins[0];
-
-    if (admins.length > 1) {
-      throw new Error("The database already contains multiple administrator accounts.");
-    }
-
-    if (existingAdmin && existingAdmin.email !== ADMIN_EMAIL) {
-      throw new Error(
-        "An administrator already exists. Use that email or update the account securely.",
-      );
-    }
+    const existingAdmin = await transaction.adminUser.findFirst({
+      select: { id: true },
+    });
 
     if (!existingAdmin) {
+      const parsedConfig = adminConfig.safeParse({
+        ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+        ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
+      });
+
+      if (!parsedConfig.success) {
+        throw new Error(
+          "Set a valid ADMIN_EMAIL and an ADMIN_PASSWORD of at least 16 characters before seeding.",
+        );
+      }
+
+      const passwordHash = await hashPassword(parsedConfig.data.ADMIN_PASSWORD);
       await transaction.adminUser.create({
-        data: { email: ADMIN_EMAIL, passwordHash },
+        data: { email: parsedConfig.data.ADMIN_EMAIL, passwordHash },
       });
     }
 

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { notFound } from "next/navigation";
 import { TestimonialPageContent } from "@/components/shared/TestimonialPageContent";
 import { getPublicPage, getPublishedTestimonials } from "@/lib/content";
 
@@ -22,10 +21,6 @@ async function TestimonialsPageContent() {
     getPublicPage("testimonials"),
     getPublishedTestimonials(100),
   ]);
-  if (!page) {
-    notFound();
-  }
-
   return (
     <TestimonialPageContent page={page} testimonials={testimonials} />
   );
